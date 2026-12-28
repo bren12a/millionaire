@@ -1,0 +1,23 @@
+WORD MILLIONAIRE: HOW TO PUT IT ONLINE
+======================================
+Keep every file where it is:
+
+  index.html          the game (singleplayer and multiplayer)
+  dict.bin, dict-ext.bin, dict-forms.bin    dictionary files
+  flags.json, flags/  flag questions (pictures packed into 12 files)
+  add_kaikki.py       optional: add the whole Kaikki dictionary, see KAIKKI.txt
+  sounds/             optional custom sounds, see sounds/README.txt
+  logo/               optional logo, see logo/README.txt
+
+NETLIFY (free)
+1. Unzip this file so you have the "word-millionaire" folder.
+2. New site: drag the folder onto app.netlify.com/drop.
+   Existing site: open it in Netlify, go to Deploys, and drag the folder onto the deploy box.
+3. Have everyone reload the page.
+
+To try it on your own computer, run  python3 -m http.server 8000  in this folder and visit
+http://localhost:8000 (opening index.html directly will not work).
+
+CREDITS
+WordNet (Princeton University), Webster's 1913 Dictionary, Wiktionary contributors (CC BY-SA, entries
+shortened), flag pictures from the iso3166-flags project (originally Wikimedia Commons), MQTT.js (MIT).

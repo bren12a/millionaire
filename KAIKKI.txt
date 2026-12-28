@@ -1,0 +1,15 @@
+ADDING THE KAIKKI DICTIONARY (every Wiktionary entry)
+=====================================================
+The full data is several gigabytes, so it is not bundled. You add it on your own computer:
+
+1. Go to https://kaikki.org/dictionary/English/index.html and download the English dictionary as JSONL.
+2. Put add_kaikki.py and dict.bin / dict-ext.bin in the same folder (they already are, here).
+3. Open a terminal in this folder and run:
+       python3 add_kaikki.py /path/to/the/downloaded/file.jsonl
+   For phones, keep it smaller:
+       python3 add_kaikki.py /path/to/file.jsonl --limit 400000
+4. Upload the folder again, and tick "Extended dictionary" in the game.
+
+It can take several minutes and a few GB of memory. Running it again starts from the original
+dictionary (kept as dict-ext.original), so it never doubles up. A very large dictionary makes
+the game slower to load, especially on phones.
