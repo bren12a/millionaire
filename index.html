@@ -381,6 +381,7 @@ function rivals(q,qBand,niche){
     const name=l.slice(0,l.indexOf('|')).toLowerCase();
     if(name[0]!==w[0]&&name[name.length-1]!==w[n-1]&&!keys.some(k=>l.includes(k)))continue;
     const x=parse(l,niche),d=x.d.toLowerCase();
+    if(!fits(x))continue;
     const shared=re?[...new Set((d.match(re)||[]).map(single))]:[];
     // No relatives, and nothing close enough to be a second right answer
     if(x.d===q.d||name.startsWith(stem)||name.includes(w)||w.includes(name)||d.includes(w)||(name.length>3&&own.includes(name))||(keys.length>1&&shared.length>=limit))continue;
@@ -476,15 +477,25 @@ function showRest(from,lost){
 // Four answers for the current q, in the current direction (rev)
 function deal(band,tier,niche){
   if(q.form)return dealForm(tier);
+  // proper nouns: either every choice has the same capitalisation, or all are shown in lower case so they blend
+  const blend=rev&&Math.random()<.5;
+  QF={cls:isProper(q.w),sig:formSig(q),blend,sameForm:tier>=9&&Math.random()<.97};
   // How often the wrong answers must share the right answer's word type: more the higher you go
   const rate=dbg.types==='on'?1:dbg.types==='off'?0:Math.min(1,.6+tier/25);
   const strict=Math.random()<rate;
   const wrong=new Map();fired=new Set();
   const add=(x,name)=>{
     if(!x||wrong.size>=3||x.d===q.d||x.w===q.w||wrong.has(x.d)||[...wrong.values()].some(o=>o.w===x.w))return;
+    if(!QF.relax){
+      if(!fits(x))return;
+      // a surname answer is paired only with places and other proper nouns; never more than one surname among wrong answers
+      if(isName(q.d)){if(isName(x.d)||!isProper(x.w))return}
+      else if(isName(x.d)&&[...wrong.values()].some(o=>isName(o.d)))return;
+    }
     wrong.set(x.d,x);if(name)fired.add(name);
   };
   // Hidden-word decoys take one or two places, never all three
+  if(q.family)shuffle(q.family).forEach(l=>add(parse(l,niche),'same root'));
   const decoy=!rev&&on('sound',tier>=9?.25+(tier-9)*.08:0)?hidden(q,niche):[];
   shuffle(decoy).slice(0,pick([1,2])).forEach(l=>add(parse(l,niche),'hidden word'));
   // One plan per question: look-alike spellings or shared meaning, else a plain draw from nearby rarity
@@ -492,7 +503,7 @@ function deal(band,tier,niche){
   if(dbg.look==='on'&&dbg.theme!=='on')plan=['pattern','meaning'];
   else if(dbg.theme==='on'&&dbg.look!=='on')plan=['meaning','pattern'];
   else{
-    const r=Math.random();
+    const r=Math.random()*(tier>=12?.9:1);
     plan=r<.45?['pattern','meaning']:r<.9?['meaning','pattern']:[];
     if(dbg.look==='off')plan=plan.filter(p=>p!=='pattern');
     if(dbg.theme==='off')plan=plan.filter(p=>p!=='meaning');
@@ -504,10 +515,15 @@ function deal(band,tier,niche){
     if(got.length<3&&strict)got=find[name](false);
     got.forEach(x=>add(x,label[name]));
   }
+  const needProper=isName(q.d)||(QF.cls&&!blend);
+  let rounds=0;
   while(wrong.size<3){
-    const type=strict?q.p:pick(['n','v','a']);let x,tries=0;
-    do x=parse(pick(q.der?DERIVED[band]:LEVELS[drawBand(tier)]),niche);while(x.p!==type&&++tries<3000);
+    const type=Math.random()<rate?q.p:pick(['n','v','a']);let x,tries=0;
+    const special=needProper?properPool(isName(q.d)):null;
+    const src=special&&special.length>20?special:q.der?DERIVED[band]:LEVELS[drawBand(tier)];
+    do x=parse(pick(src),niche);while((x.p!==type&&!special||!fits(x))&&++tries<1500);
     add(x);
+    if(++rounds>40)QF.relax=true;   // never get stuck when very few words qualify
   }
   const list=[...wrong.values()];
   if(rev&&on('fake',tier>=9?.08+(tier-9)*.03:0)){
@@ -523,6 +539,8 @@ function deal(band,tier,niche){
     }
   }
   if(q.rare)fired.add('rarer meanings');
+  // the blended version shows every word in lower case
+  if(rev?blend:Math.random()<.5)[q,...list].forEach(o=>o.w=o.w.toLowerCase());
   options=shuffle([q,...list]);
 }
 
@@ -631,7 +649,7 @@ async function ensureBase(m=qmix){
   if(m.def>0||m.word>0){
     if(!BASE){const all=await fetchDict('dict.bin');BASE=all.slice(0,15);DERIVED=all.slice(15)}
     if(extended&&!EXT){EXT=await fetchDict('dict-ext.bin');FORMS=await fetchDict('dict-forms.bin')}
-    LEVELS=extended?BASE.map((b,i)=>b.concat(EXT[i])):BASE;ALL=LEVELS.flat();WORDS=undefined;BMAP=null;
+    LEVELS=extended?BASE.map((b,i)=>i<9?b:b.concat(i===10?EXT.slice(0,9).flat():[],EXT[i]||[])):BASE;PROPER=null;ALL=LEVELS.flat();WORDS=undefined;BMAP=null;
   }
   if(m.flagN>0||m.flagR>0)await ensureFlags();
 }
@@ -763,6 +781,17 @@ const newMath=level=>{
   return{q,options:shuffle([q,...m.w.map(v=>({w:v,p:'m',d:'',math:true}))])};
 };
 const mathHTML=m=>{const x=mathQ(m.l,m.seed);return`<span class="subject">${x.s}</span><div class="mathq">${x.p}</div>`};
+
+// ===== Fairness rules: nothing should be ruled out just by how it looks =====
+const isProper=w=>/^[A-ZÀ-Þ]/.test(w),isName=d=>/\b(surname|given name|forename|family name)\b/i.test(d);
+const formSig=x=>{const w=x.w.toLowerCase(),d=x.d.toLowerCase(),plural=/^(the )?plural\b|^plural of/.test(d)||(x.p==='n'&&/[^siu]s$/.test(w));return x.p+(plural?'P':'')+(/ing$/.test(w)?'G':/ed$/.test(w)?'D':/ly$/.test(w)?'L':'')};
+// the answer gives itself away when it starts like a word in its own definition ("hafnian": "containing hafnium")
+const stemOf=w=>w.toLowerCase().slice(0,Math.max(4,Math.ceil(w.length*.55)));
+const leaks=x=>{const s=stemOf(x.w);return!/ /.test(x.w)&&(x.d.toLowerCase().match(/[a-z]{4,}/g)||[]).some(t=>t.startsWith(s))};
+const family=x=>{const s=x.w.toLowerCase().slice(0,4),sig=formSig(x);return ALL.filter(l=>l.slice(0,4).toLowerCase()===s).filter(l=>{const o=parse(l,false);return o.w!==x.w&&o.d!==x.d&&formSig(o)===sig&&!o.w.startsWith(x.w)&&!x.w.startsWith(o.w)}).slice(0,40)};
+let QF={},PROPER=null;
+const properPool=nonName=>{PROPER=PROPER||ALL.filter(l=>isProper(l));return nonName?PROPER.filter(l=>!isName(l)):PROPER};
+const fits=x=>QF.relax||((QF.blend||isProper(x.w)===QF.cls)&&(!QF.sameForm||formSig(x)===QF.sig));
 // ===== Question kinds: def and word (vocabulary), flagN (national flags), flagR (state, province and region flags) =====
 let qmix={def:50,word:50,flagN:0,flagR:0,math:0},FLAGS=null,FB=null,DERIVED=null;
 const KINDS={def:'Guess the definition',word:'Guess the word',flagN:'National flags',flagR:'State, province and region flags',math:'Math (beta)'};
@@ -833,12 +862,15 @@ function dealKind(kind,tier,niche,level){
     q=flagOpt(f);rev=true;options=shuffle([q,...flagRivals(f)]);return f.b;
   }
   rev=kind==='word';
-  let band;const form=extended&&FORMS&&Math.random()<.1;
+  let band;const form=extended&&FORMS&&tier>=9&&Math.random()<.1;
   for(let t=0;t<60;t++){
     band=drawBand(tier);
     const der=DERIVED&&DERIVED[band]&&DERIVED[band].length&&Math.random()<.12;
     q=(form&&formEntry(band))||parse(pick(der?DERIVED[band]:LEVELS[band]),niche);if(der)q.der=true;
-    if(!seen.has(q.w))break;
+    if(seen.has(q.w))continue;
+    // high up, a self-revealing word is only used with other words of the same root; otherwise draw again
+    if(tier>=9&&!q.form&&leaks(q)){const fam=family(q);if(fam.length<3&&t<55)continue;q.family=fam}
+    break;
   }
   remember(q.w);deal(band,tier,niche);return band;
 }
